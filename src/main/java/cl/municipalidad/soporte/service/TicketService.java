@@ -8,6 +8,7 @@ import cl.municipalidad.soporte.model.TicketModel;
 import cl.municipalidad.soporte.repository.TicketRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
@@ -19,8 +20,9 @@ public class TicketService {
     private final NotificacionesClient notificacionesClient;
 
     /**
-     * 📝 Abre un nuevo ticket de soporte y simula alerta remota
+     *  Abre un nuevo ticket de soporte y simula alerta remota
      */
+   @Transactional
     public DtoTicketResponse abrirTicket(DtoCrearTicketRequest request) {
         TicketModel ticket = new TicketModel();
         ticket.setIdUsuario(request.getIdUsuario());
@@ -32,22 +34,22 @@ public class TicketService {
 
         TicketModel guardado = ticketRepository.save(ticket);
 
-        // 📡 Disparo síncrono al canal de notificaciones informando la apertura
-        notificacionesClient.emitirAlertaTicket(
-                "vecino_" + request.getIdUsuario() + "@municipalidad.cl",
-                "🎫 Ticket de Soporte Creado - ID: " + guardado.getId(),
-                "Hola. Hemos recibido tu reporte por problemas de " + guardado.getTipoIncidente() + " en la cancha ID " + guardado.getIdCancha() + ". Un operador revisará el caso."
-        ).block();
+        // Disparo síncrono al canal de notificaciones informando la apertura
+      notificacionesClient.emitirAlertaTicket(
+                "vecino_" + guardado.getIdUsuario() + "@municipalidad.cl",
+                "Reporte Ingresado - Ticket ID: " + guardado.getId(),
+                "Hemos recibido tu reporte sobre la cancha N°" + guardado.getIdCancha() + ". Un operador revisará el caso."
+        ).subscribe();
 
         return mapearAResponse(guardado);
     }
-
     /**
-     * 🔧 Resuelve un incidente y notifica de inmediato por red al usuario afectado
+     *  Resuelve un incidente y notifica de inmediato por red al usuario afectado
      */
-    public DtoTicketResponse resolverTicket(Long idTicket, DtoActualizarTicketRequest request) {
-        TicketModel ticket = ticketRepository.findById(idTicket)
-                .orElseThrow(() -> new RuntimeException("El ticket con ID " + idTicket + " no existe en los registros municipales."));
+    @Transactional
+    public DtoTicketResponse resolverTicket(Long id, DtoActualizarTicketRequest request) {
+        TicketModel ticket = ticketRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("El ticket de soporte con ID " + id + " no existe en los registros."));
 
         ticket.setEstado(request.getNuevoEstado().toUpperCase());
         ticket.setComentariosAdmin(request.getComentariosAdmin());
@@ -58,17 +60,17 @@ public class TicketService {
 
         TicketModel actualizado = ticketRepository.save(ticket);
 
-        // 📡 Disparo síncrono informando el cierre técnico exitoso
+        // Notificación reactiva asíncrona tras la resolución
         notificacionesClient.emitirAlertaTicket(
                 "vecino_" + actualizado.getIdUsuario() + "@municipalidad.cl",
-                "✅ Solución a tu Reporte Municipal - Ticket ID: " + actualizado.getId(),
+                "Solución a tu Reporte Municipal - Ticket ID: " + actualizado.getId(),
                 "Buenas noticias. Tu ticket ha cambiado a estado: " + actualizado.getEstado() + ". Resolución técnica: " + actualizado.getComentariosAdmin()
-        ).block();
+        ).subscribe();
 
         return mapearAResponse(actualizado);
     }
 
-    private DtoTicketResponse mapearAResponse(TicketModel modelo) {
+   private DtoTicketResponse mapearAResponse(TicketModel modelo) {
         DtoTicketResponse res = new DtoTicketResponse();
         res.setIdTicket(modelo.getId());
         res.setIdUsuario(modelo.getIdUsuario());
