@@ -25,6 +25,19 @@ public class SecurityConfig {
             .csrf(AbstractHttpConfigurer::disable)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                // 🔓 EXCLUSIONES DE SEGURIDAD PARA SWAGGER UI Y OPENAPI 3
+                // Permitimos acceso libre agregando el prefijo del MS para el mapeo del Gateway
+                .requestMatchers(
+                    "/api/v1/soporte/v3/api-docs/**",
+                    "/api/v1/soporte/v3/api-docs",
+                    "/v3/api-docs/**",
+                    "/swagger-ui/**",
+                    "/swagger-ui.html",
+                    "/webjars/**"
+                ).permitAll()
+                
+                // 🔒 CONTROL DE ACCESO GLOBAL
+                // Cualquier otra petición al microservicio de soporte exigirá un JWT válido
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

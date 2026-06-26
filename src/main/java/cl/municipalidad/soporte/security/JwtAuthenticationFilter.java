@@ -22,7 +22,8 @@ import java.util.List;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    @Value("${jwt.secret:ClaveUltraSecretaEInviolableParaLaMunicipalidad2026}")
+    // Ajustado el fallback por defecto para que coincida exactamente con tu application.properties
+    @Value("${jwt.secret:ClaveUltraSecretaEInviolableParaLaMunicipalidad2026!}")
     private String jwtSecret;
 
    @Override
@@ -31,6 +32,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         
         String authHeader = request.getHeader("Authorization");
 
+        // 🔓 Retorno temprano: Si no hay token, delega en SecurityConfig (ideal para Swagger)
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
@@ -49,7 +51,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             Object rolesObject = claims.get("rol");
             if (rolesObject == null) rolesObject = claims.get("rolUsuario");
-            if (rolesObject == null) rolesObject = claims.get("roles"); // Variante en plural
+            if (rolesObject == null) rolesObject = claims.get("roles"); 
 
             if (rolesObject != null) {
                 if (rolesObject instanceof java.util.Collection<?>) {
