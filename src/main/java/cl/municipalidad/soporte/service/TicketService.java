@@ -7,11 +7,13 @@ import cl.municipalidad.soporte.dto.response.DtoTicketResponse;
 import cl.municipalidad.soporte.model.TicketModel;
 import cl.municipalidad.soporte.repository.TicketRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TicketService {
@@ -20,10 +22,12 @@ public class TicketService {
     private final NotificacionesClient notificacionesClient;
 
     /**
-     *  Abre un nuevo ticket de soporte y simula alerta remota
+     * Abre un nuevo ticket de soporte y simula alerta remota.
      */
-   @Transactional
+    @Transactional
     public DtoTicketResponse abrirTicket(DtoCrearTicketRequest request) {
+        log.info("Iniciando la apertura de un nuevo ticket para el usuario ID: {}", request.getIdUsuario());
+        
         TicketModel ticket = new TicketModel();
         ticket.setIdUsuario(request.getIdUsuario());
         ticket.setIdCancha(request.getIdCancha());
@@ -32,35 +36,50 @@ public class TicketService {
         ticket.setEstado("ABIERTO");
         ticket.setFechaCreacion(LocalDateTime.now());
 
-        TicketModel guardado = ticketRepository.save(ticket);
+        log.debug("Mapeo inicial de Ticket listo para persistencia. Categoría: {}", ticket.getTipoIncidente());
 
-        // Disparo síncrono al canal de notificaciones informando la apertura
-      notificacionesClient.emitirAlertaTicket(
+        TicketModel guardado = ticketRepository.save(ticket);
+        log.info("Ticket persistido con éxito en BD_SOPORTE. ID Asignado: {}", guardado.getId());
+
+        log.debug("Disparando alerta asíncrona por red a ms-notificaciones para el usuario ID: {}", guardado.getIdUsuario());
+        notificacionesClient.emitirAlertaTicket(
                 "vecino_" + guardado.getIdUsuario() + "@municipalidad.cl",
-                "Reporte Ingresado - Ticket ID: " + guardado.getId(),
-                "Hemos recibido tu reporte sobre la cancha N°" + guardado.getIdCancha() + ". Un operador revisará el caso."
+                "Ingreso Correcto Reporte Municipal - Ticket ID: " + guardado.getId(),
+                "Hola. Tu ticket ha sido ingresado en nuestros sistemas bajo la categoría: " + guardado.getTipoIncidente()
         ).subscribe();
 
         return mapearAResponse(guardado);
     }
+
     /**
-     *  Resuelve un incidente y notifica de inmediato por red al usuario afectado
+     * Permite gestionar las fases intermedias y de resolución técnica del ticket.
      */
     @Transactional
     public DtoTicketResponse resolverTicket(Long id, DtoActualizarTicketRequest request) {
-        TicketModel ticket = ticketRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("El ticket de soporte con ID " + id + " no existe en los registros."));
+        log.info("Procesando actualización del Ticket ID: {}. Solicitando cambio al estado: {}", id, request.getNuevoEstado());
 
+        TicketModel ticket = ticketRepository.findById(id)
+                .orElseThrow(() -> {
+                    log.error("Fallo crítico de negocio: El ticket de soporte con ID {} no existe en los registros.", id);
+                    return new RuntimeException("El ticket de soporte con ID " + id + " no existe en los registros.");
+                });
+
+        String estadoAnterior = ticket.getEstado();
         ticket.setEstado(request.getNuevoEstado().toUpperCase());
         ticket.setComentariosAdmin(request.getComentariosAdmin());
         
         if ("RESUELTO".equals(ticket.getEstado())) {
             ticket.setFechaResolucion(LocalDateTime.now());
+            log.info("Ticket ID: {} marcado formalmente como RESUELTO. Registrando marca temporal de cierre técnico.", id);
+        } else {
+            log.debug("Ticket ID: {} modificado en etapa transicional. Transición de estado: {} -> {}", id, estadoAnterior, ticket.getEstado());
         }
 
         TicketModel actualizado = ticketRepository.save(ticket);
+        log.info("Cambios guardados con éxito para el Ticket ID: {}", actualizado.getId());
 
-        // Notificación reactiva asíncrona tras la resolución
+       
+        log.debug("Enviando actualización de estado por red al propietario del ticket ID: {}", actualizado.getIdUsuario());
         notificacionesClient.emitirAlertaTicket(
                 "vecino_" + actualizado.getIdUsuario() + "@municipalidad.cl",
                 "Solución a tu Reporte Municipal - Ticket ID: " + actualizado.getId(),
@@ -70,7 +89,11 @@ public class TicketService {
         return mapearAResponse(actualizado);
     }
 
-   private DtoTicketResponse mapearAResponse(TicketModel modelo) {
+    /**
+     * Mapeador interno para estructurar la entidad de base de datos a un DTO desacoplado.
+     */
+    private DtoTicketResponse mapearAResponse(TicketModel modelo) {
+        log.debug("Transformando entidad TicketModel ID: {} a DtoTicketResponse de salida.", modelo.getId());
         DtoTicketResponse res = new DtoTicketResponse();
         res.setIdTicket(modelo.getId());
         res.setIdUsuario(modelo.getIdUsuario());

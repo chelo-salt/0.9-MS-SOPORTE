@@ -25,6 +25,12 @@ public class SecurityConfig {
             .csrf(AbstractHttpConfigurer::disable)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers(
+            "/api/v1/soporte/v3/api-docs",
+                "/api/v1/soporte/v3/api-docs/**",
+                "/api/v1/soporte/doc/**",
+                "/api/v1/soporte/doc/swagger-ui.html"
+                ).permitAll()
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
