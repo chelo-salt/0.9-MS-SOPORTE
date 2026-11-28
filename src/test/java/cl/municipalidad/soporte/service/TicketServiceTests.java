@@ -45,6 +45,21 @@ class TicketServiceTest {
     private DtoActualizarTicketRequest actualizarRequest;
     private TicketModel ticketBase;
 
+    @Test
+    void propietarioYAdministradorCompartenLaConversacionHastaCerrar() {
+        when(ticketRepository.bloquear(1L)).thenReturn(Optional.of(ticketBase));
+        var vecino = ticketService.responder(1L, 10L, "La luz sigue apagada");
+        assertThat(vecino.mensajes().getFirst().administrador()).isFalse();
+        var admin = ticketService.responder(1L, null, "Vamos a revisar la luminaria");
+        assertThat(admin.mensajes()).hasSize(2);
+        assertThat(admin.mensajes().getLast().administrador()).isTrue();
+        assertThatThrownBy(() -> ticketService.cerrar(1L, 11L))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(ticketService.cerrar(1L, 10L).ticket().getEstado()).isEqualTo("RESUELTO");
+        assertThatThrownBy(() -> ticketService.responder(1L, null, "Mensaje posterior"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
     @BeforeEach
     void setUp() {
         crearRequest = new DtoCrearTicketRequest(10L, 1, "INFRAESTRUCTURA", "Foco quemado en multicancha");
@@ -83,7 +98,7 @@ class TicketServiceTest {
     @DisplayName("Debe resolver un ticket asignando estado RESUELTO y estampa de fecha de cierre")
     void resolverTicket_CuandoEstadoEsResuelto_DebeAsignarFechaResolucionYComentarios() {
 
-        when(ticketRepository.findById(1L)).thenReturn(Optional.of(ticketBase));
+        when(ticketRepository.bloquear(1L)).thenReturn(Optional.of(ticketBase));
         when(ticketRepository.save(any(TicketModel.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(notificacionesClient.emitirAlertaTicket(anyString(), anyString(), anyString())).thenReturn(Mono.empty());
 
@@ -106,7 +121,7 @@ class TicketServiceTest {
     void resolverTicket_CuandoEstadoEsEnProceso_NoDebeAsignarFechaResolucion() {
 
         actualizarRequest.setNuevoEstado("EN_PROCESO");
-        when(ticketRepository.findById(1L)).thenReturn(Optional.of(ticketBase));
+        when(ticketRepository.bloquear(1L)).thenReturn(Optional.of(ticketBase));
         when(ticketRepository.save(any(TicketModel.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(notificacionesClient.emitirAlertaTicket(anyString(), anyString(), anyString())).thenReturn(Mono.empty());
 
@@ -126,7 +141,7 @@ class TicketServiceTest {
     @DisplayName("Debe lanzar una excepción controlada si el ID del ticket solicitado no existe")
     void resolverTicket_CuandoTicketNoExiste_DebeLanzarExcepcion() {
 
-        when(ticketRepository.findById(99L)).thenReturn(Optional.empty());
+        when(ticketRepository.bloquear(99L)).thenReturn(Optional.empty());
 
 
         assertThatThrownBy(() -> ticketService.resolverTicket(99L, actualizarRequest))

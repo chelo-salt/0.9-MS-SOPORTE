@@ -5,6 +5,10 @@ import cl.municipalidad.soporte.dto.request.DtoActualizarTicketRequest;
 import cl.municipalidad.soporte.dto.request.DtoCrearTicketRequest;
 import cl.municipalidad.soporte.dto.response.DtoTicketResponse;
 import cl.municipalidad.soporte.model.TicketModel;
+import cl.municipalidad.soporte.model.MensajeSoporte;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import cl.municipalidad.soporte.repository.TicketRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +36,60 @@ public class TicketService {
         return ticketRepository.findByIdUsuario(usuario).stream()
                 .sorted(java.util.Comparator.comparing(TicketModel::getId).reversed())
                 .map(this::mapearAResponse).toList();
+    }
+
+    public record Conversacion(DtoTicketResponse ticket, List<MensajeSoporte> mensajes) {}
+
+    @Transactional(readOnly = true)
+    public Conversacion conversacion(Long id, Long titular) {
+        return detalle(ticketRepository.findById(id).filter(ticket -> autorizado(ticket, titular))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)));
+    }
+
+    @Transactional
+    public Conversacion responder(Long id, Long titular, String texto) {
+        var ticket = bloquear(id, titular);
+        validarAbierto(ticket);
+        agregarMensaje(ticket, titular == null, texto.trim());
+        return detalle(ticket);
+    }
+
+    @Transactional
+    public Conversacion cerrar(Long id, Long titular) {
+        var ticket = bloquear(id, titular);
+        if (!cerrado(ticket)) {
+            ticket.setEstado("RESUELTO");
+            ticket.setFechaResolucion(LocalDateTime.now());
+        }
+        return detalle(ticket);
+    }
+
+    private boolean cerrado(TicketModel ticket) {
+        return "RESUELTO".equals(ticket.getEstado());
+    }
+
+    private void validarAbierto(TicketModel ticket) {
+        if (cerrado(ticket)) throw new ResponseStatusException(HttpStatus.CONFLICT, "El ticket está cerrado.");
+    }
+
+    private boolean autorizado(TicketModel ticket, Long titular) {
+        return titular == null || titular.equals(ticket.getIdUsuario());
+    }
+
+    private TicketModel bloquear(Long id, Long titular) {
+        return ticketRepository.bloquear(id).filter(ticket -> autorizado(ticket, titular))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private Conversacion detalle(TicketModel ticket) {
+        return new Conversacion(mapearAResponse(ticket), List.copyOf(ticket.getMensajes()));
+    }
+
+    private void agregarMensaje(TicketModel ticket, boolean administrador, String texto) {
+        if (ticket.getMensajes().isEmpty() && ticket.getComentariosAdmin() != null) {
+            ticket.getMensajes().add(new MensajeSoporte(true, null, ticket.getComentariosAdmin()));
+        }
+        ticket.getMensajes().add(new MensajeSoporte(administrador, LocalDateTime.now(), texto));
     }
 
     /**
@@ -71,12 +129,14 @@ public class TicketService {
     public DtoTicketResponse resolverTicket(Long id, DtoActualizarTicketRequest request) {
         log.info("Procesando actualización del Ticket ID: {}. Solicitando cambio al estado: {}", id, request.getNuevoEstado());
 
-        TicketModel ticket = ticketRepository.findById(id)
+        TicketModel ticket = ticketRepository.bloquear(id)
                 .orElseThrow(() -> {
                     log.error("Fallo crítico de negocio: El ticket de soporte con ID {} no existe en los registros.", id);
                     return new RuntimeException("El ticket de soporte con ID " + id + " no existe en los registros.");
                 });
 
+        validarAbierto(ticket);
+        agregarMensaje(ticket, true, request.getComentariosAdmin().trim());
         String estadoAnterior = ticket.getEstado();
         ticket.setEstado(request.getNuevoEstado().toUpperCase());
         ticket.setComentariosAdmin(request.getComentariosAdmin());

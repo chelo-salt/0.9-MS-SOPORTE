@@ -36,6 +36,11 @@ public class TicketModel {
     private LocalDateTime fechaCreacion;
 
     private LocalDateTime fechaResolucion;
+
+    @ElementCollection
+    @CollectionTable(name = "mensajes_soporte", joinColumns = @JoinColumn(name = "ticket_id"))
+    @OrderColumn(name = "posicion")
+    private java.util.List<MensajeSoporte> mensajes = new java.util.ArrayList<>();
     
     private String comentariosAdmin; // Respuesta dada por el operador municipal
 }

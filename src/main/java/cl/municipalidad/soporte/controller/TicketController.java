@@ -27,6 +27,47 @@ public class TicketController {
 
     private final TicketService ticketService;
 
+    @GetMapping("/tickets/{id}")
+    public TicketService.Conversacion detalle(@PathVariable Long id, org.springframework.security.core.Authentication auth) {
+        return ticketService.conversacion(id, titular(auth));
+    }
+
+    @GetMapping("/admin/tickets/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public TicketService.Conversacion detalleAdmin(@PathVariable Long id) {
+        return ticketService.conversacion(id, null);
+    }
+
+    @PostMapping("/tickets/{id}/mensajes")
+    public TicketService.Conversacion responder(@PathVariable Long id, org.springframework.security.core.Authentication auth,
+                                                  @Valid @RequestBody Mensaje mensaje) {
+        return ticketService.responder(id, titular(auth), mensaje.texto());
+    }
+
+    @PostMapping("/admin/tickets/{id}/mensajes")
+    @PreAuthorize("hasRole('ADMIN')")
+    public TicketService.Conversacion responderAdmin(@PathVariable Long id, @Valid @RequestBody Mensaje mensaje) {
+        return ticketService.responder(id, null, mensaje.texto());
+    }
+
+    @PutMapping("/tickets/{id}/cerrar")
+    public TicketService.Conversacion cerrar(@PathVariable Long id, org.springframework.security.core.Authentication auth) {
+        return ticketService.cerrar(id, titular(auth));
+    }
+
+    @PutMapping("/admin/tickets/{id}/cerrar")
+    @PreAuthorize("hasRole('ADMIN')")
+    public TicketService.Conversacion cerrarAdmin(@PathVariable Long id) {
+        return ticketService.cerrar(id, null);
+    }
+
+    private Long titular(org.springframework.security.core.Authentication auth) {
+        if (auth != null && auth.getDetails() instanceof Long usuario) return usuario;
+        throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
+    }
+
+    public record Mensaje(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 2000) String texto) {}
+
     @GetMapping("/tickets")
     @PreAuthorize("hasRole('ADMIN')")
     public java.util.List<DtoTicketResponse> listarIncidentes() {
