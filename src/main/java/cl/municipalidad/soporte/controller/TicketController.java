@@ -28,7 +28,7 @@ public class TicketController {
     private final TicketService ticketService;
 
     @PostMapping("/tickets")
-    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('USER') and authentication.details == #p0.idUsuario)")
     @Operation(
         summary = "Abrir un nuevo Ticket de Incidente",
         description = "Permite a los vecinos autorizados o administradores reportar fallas de infraestructura, iluminación o solicitudes de reembolso asociadas a una cancha."
