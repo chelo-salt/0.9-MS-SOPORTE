@@ -27,6 +27,18 @@ public class TicketController {
 
     private final TicketService ticketService;
 
+    @GetMapping("/tickets")
+    @PreAuthorize("hasRole('ADMIN')")
+    public java.util.List<DtoTicketResponse> listarIncidentes() {
+        return ticketService.listarTickets();
+    }
+
+    @GetMapping("/tickets/usuario/{usuario}")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('USER') and authentication.details == #p0)")
+    public java.util.List<DtoTicketResponse> listarIncidentesPropios(@PathVariable Long usuario) {
+        return ticketService.listarTicketsDeUsuario(usuario);
+    }
+
     @PostMapping("/tickets")
     @PreAuthorize("hasRole('ADMIN') or (hasRole('USER') and authentication.details == #p0.idUsuario)")
     @Operation(

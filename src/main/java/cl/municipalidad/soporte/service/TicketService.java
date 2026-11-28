@@ -21,6 +21,19 @@ public class TicketService {
     private final TicketRepository ticketRepository;
     private final NotificacionesClient notificacionesClient;
 
+    @Transactional(readOnly = true)
+    public java.util.List<DtoTicketResponse> listarTickets() {
+        return ticketRepository.findAll(org.springframework.data.domain.Sort.by("id").descending())
+                .stream().map(this::mapearAResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<DtoTicketResponse> listarTicketsDeUsuario(Long usuario) {
+        return ticketRepository.findByIdUsuario(usuario).stream()
+                .sorted(java.util.Comparator.comparing(TicketModel::getId).reversed())
+                .map(this::mapearAResponse).toList();
+    }
+
     /**
      * Abre un nuevo ticket de soporte y simula alerta remota.
      */
